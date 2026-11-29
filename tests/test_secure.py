@@ -6,9 +6,12 @@ import os
 import struct
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from pipernet import Node, SecureChannel
+from pipernet.protocol import _MAX_FRAME_CONTENT, recv_msg
 
 
 def run(coro):
@@ -135,6 +138,69 @@ def test_sealed_frame_tamper_raises():
             raise AssertionError("tampered sealed frame accepted")
         except ValueError:
             pass
+    asyncio.run(t())
+
+
+def test_plain_frame_rejects_oversized_lengths():
+    async def t():
+        reader = asyncio.StreamReader()
+        reader.feed_data(struct.pack(">II", _MAX_FRAME_CONTENT, 1))
+        reader.feed_eof()
+        with pytest.raises(ValueError, match="maximum size"):
+            await recv_msg(reader)
+
+    asyncio.run(t())
+
+
+def test_secure_frame_rejects_length_mismatch():
+    async def t():
+        chan = SecureChannel(b"k" * 32, b"k" * 32)
+        import io
+
+        class FakeWriter:
+            def __init__(self):
+                self.buf = io.BytesIO()
+
+            def write(self, b):
+                self.buf.write(b)
+
+            async def drain(self):
+                pass
+
+        writer = FakeWriter()
+        await chan.send(writer, {"op": "ping"})
+        blob = writer.buf.getvalue()
+        sealed_len = struct.unpack(">I", blob[:4])[0]
+        sealed = blob[4 : 4 + sealed_len]
+        # Keep the AEAD valid while declaring a payload that is not present.
+        from pipernet.crypto import (
+            aead_chacha20_poly1305_open,
+            aead_chacha20_poly1305_seal,
+        )
+
+        inner = aead_chacha20_poly1305_open(b"k" * 32, b"\x00" * 12, sealed)
+        malformed = struct.pack(">II", 0, 1) + inner[8:]
+        tampered = aead_chacha20_poly1305_seal(
+            b"k" * 32, b"\x00" * 12, malformed
+        )
+        reader = asyncio.StreamReader()
+        reader.feed_data(struct.pack(">I", len(tampered)) + tampered)
+        reader.feed_eof()
+        with pytest.raises(ValueError, match="length mismatch"):
+            await chan.recv(reader)
+
+    asyncio.run(t())
+
+
+def test_secure_frame_rejects_oversized_prefix():
+    async def t():
+        chan = SecureChannel(b"k" * 32, b"k" * 32)
+        reader = asyncio.StreamReader()
+        reader.feed_data(struct.pack(">I", 0xFFFFFFFF))
+        reader.feed_eof()
+        with pytest.raises(ValueError, match="out of bounds"):
+            await chan.recv(reader)
+
     asyncio.run(t())
 
 

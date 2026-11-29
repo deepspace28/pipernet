@@ -22,10 +22,31 @@ from .crypto import (
 
 _HDR = struct.Struct(">II")
 _PREFIX = struct.Struct(">I")
+_MAX_FRAME_CONTENT = 16 * 1024 * 1024
+_MAX_SEALED_FRAME = _HDR.size + _MAX_FRAME_CONTENT + 16  # Poly1305 tag
+
+
+def _validate_frame_lengths(body_len: int, payload_len: int) -> None:
+    if body_len + payload_len > _MAX_FRAME_CONTENT:
+        raise ValueError("frame content exceeds maximum size")
+
+
+def _decode_inner_frame(inner: bytes):
+    if len(inner) < _HDR.size:
+        raise ValueError("frame too short")
+    body_len, payload_len = _HDR.unpack_from(inner)
+    _validate_frame_lengths(body_len, payload_len)
+    expected = _HDR.size + body_len + payload_len
+    if len(inner) != expected:
+        raise ValueError("frame length mismatch")
+    body_start = _HDR.size
+    body_end = body_start + body_len
+    return json.loads(inner[body_start:body_end] or b"{}"), inner[body_end:]
 
 
 async def send_msg(writer: asyncio.StreamWriter, body: dict, payload: bytes = b""):
     raw = json.dumps(body).encode()
+    _validate_frame_lengths(len(raw), len(payload))
     writer.write(_HDR.pack(len(raw), len(payload)) + raw + payload)
     await writer.drain()
 
@@ -37,6 +58,7 @@ async def recv_msg(reader: asyncio.StreamReader):
     except (asyncio.IncompleteReadError, ConnectionError):
         return None, None
     blen, plen = _HDR.unpack(hdr)
+    _validate_frame_lengths(blen, plen)
     try:
         body_raw = await reader.readexactly(blen) if blen else b"{}"
         payload = await reader.readexactly(plen) if plen else b""
@@ -63,6 +85,7 @@ class SecureChannel:
 
     async def send(self, writer, body: dict, payload: bytes = b""):
         raw = json.dumps(body).encode()
+        _validate_frame_lengths(len(raw), len(payload))
         inner = _HDR.pack(len(raw), len(payload)) + raw + payload
         sealed = aead_chacha20_poly1305_seal(
             self.tx_key, self.tx_seq.to_bytes(12, "big"), inner
@@ -73,18 +96,18 @@ class SecureChannel:
 
     async def recv(self, reader):
         try:
-            sealed = await reader.readexactly(_PREFIX.unpack(
-                await reader.readexactly(4))[0])
+            prefix = await reader.readexactly(4)
+            sealed_len = _PREFIX.unpack(prefix)[0]
+            if sealed_len > _MAX_SEALED_FRAME or sealed_len < 16:
+                raise ValueError("sealed frame size out of bounds")
+            sealed = await reader.readexactly(sealed_len)
         except (asyncio.IncompleteReadError, ConnectionError):
             return None, None
         inner = aead_chacha20_poly1305_open(
             self.rx_key, self.rx_seq.to_bytes(12, "big"), sealed
         )
         self.rx_seq += 1
-        blen, plen = _HDR.unpack(inner[:8])
-        body = json.loads(inner[8 : 8 + blen])
-        payload = inner[8 + blen : 8 + blen + plen]
-        return body, payload
+        return _decode_inner_frame(inner)
 
 
 def node_identity() -> tuple[bytes, bytes]:
