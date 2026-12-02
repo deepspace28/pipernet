@@ -129,6 +129,8 @@ class ErasureCodec:
         """Rebuild parity shards from surviving data shards (repair path)."""
         if len(data_shards) != self.data:
             raise ValueError("need all data shards to regenerate parity")
+        if any(len(s) != len(data_shards[0]) for s in data_shards):
+            raise ValueError("data shards disagree on length")
         return self._parity_from(data_shards)
 
     # ---- decode -------------------------------------------------------
