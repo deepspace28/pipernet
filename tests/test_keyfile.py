@@ -5,9 +5,27 @@ import os
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from pipernet import Node, create_identity, load_identity, load_or_create_identity
+
+
+@pytest.mark.parametrize("create", [create_identity, load_or_create_identity])
+def test_identity_accepts_pathlib_path(tmp_path, create):
+    path = tmp_path / "node.key"
+    identity = create(path)
+    assert load_identity(path) == identity
+    assert load_or_create_identity(path) == identity
+    assert not (tmp_path / "node.key.tmp").exists()
+
+
+def test_node_creates_identity_with_pathlib_path(tmp_path):
+    path = tmp_path / "node.key"
+    node = Node(secure=True, key_path=path)
+    assert node.static_pub == load_identity(path)[1]
+    assert Node(secure=True, key_path=path).static_pub == node.static_pub
 
 
 def _tmpkey():

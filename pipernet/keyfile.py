@@ -17,7 +17,7 @@ from .crypto import x25519, x25519_secret
 _BASE = (9).to_bytes(32, "little")
 
 
-def load_identity(path: str) -> tuple[bytes, bytes] | None:
+def load_identity(path: str | os.PathLike[str]) -> tuple[bytes, bytes] | None:
     """Return (priv, pub) from an identity file, or None if it does not exist."""
     if not os.path.exists(path):
         return None
@@ -40,14 +40,15 @@ def load_identity(path: str) -> tuple[bytes, bytes] | None:
     return priv, pub
 
 
-def create_identity(path: str) -> tuple[bytes, bytes]:
+def create_identity(path: str | os.PathLike[str]) -> tuple[bytes, bytes]:
     """Generate a fresh keypair and persist it. Overwrites an existing file."""
     priv, pub = x25519_secret()
     _write_identity(path, priv, pub)
     return priv, pub
 
 
-def _write_identity(path: str, priv: bytes, pub: bytes):
+def _write_identity(path: str | os.PathLike[str], priv: bytes, pub: bytes):
+    path = os.fspath(path)
     body = f"priv {priv.hex()}\npub {pub.hex()}\n"
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -59,7 +60,7 @@ def _write_identity(path: str, priv: bytes, pub: bytes):
     os.replace(tmp, path)
 
 
-def load_or_create_identity(path: str) -> tuple[bytes, bytes]:
+def load_or_create_identity(path: str | os.PathLike[str]) -> tuple[bytes, bytes]:
     """The one-call API for Node(key_path=...): load the keypair, or mint
     and persist one on first run. Raises on any tampering."""
     ident = load_identity(path)
