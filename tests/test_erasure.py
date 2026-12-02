@@ -5,10 +5,23 @@ import os
 import random
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from pipernet import DATA_SHARDS, PARITY_SHARDS, ErasureCodec, InsufficientShards, Node
 from pipernet.erasure import STRIP, _invert, gf_inv, gf_mul
+
+
+@pytest.mark.parametrize("shard_index", [0, 1, 2])
+@pytest.mark.parametrize("length_change", [-1, 1])
+def test_parity_regeneration_rejects_unequal_shard_lengths(shard_index, length_change):
+    codec = ErasureCodec(3, 2)
+    shards = codec.encode(b"payload")[: codec.data]
+    shard = shards[shard_index]
+    shards[shard_index] = shard[:-1] if length_change < 0 else shard + b"\x00"
+    with pytest.raises(ValueError, match="shards disagree on length"):
+        codec.regenerate_parity(shards)
 
 
 def test_gf_arithmetic():
