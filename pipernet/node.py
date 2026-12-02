@@ -12,6 +12,7 @@ Each node:
 import asyncio
 import logging
 import time
+from os import PathLike
 
 from .chunking import chunk_data, cid
 from .crypto import x25519_secret
@@ -37,7 +38,7 @@ class Node:
         mode: str = "replication",
         secure: bool = False,
         identity: tuple[bytes, bytes] | None = None,
-        key_path: str | None = None,
+        key_path: str | PathLike[str] | None = None,
     ):
         if mode not in ("replication", "erasure"):
             raise ValueError("mode must be 'replication' or 'erasure'")
