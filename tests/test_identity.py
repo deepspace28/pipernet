@@ -1,6 +1,4 @@
-"""PiperChat identity tests: browser-signed envelopes, handle binding,
-forgery rejection, gossip ordering across the mesh, and the HTTP surface."""
-
+import math
 import asyncio
 import json
 import sys
