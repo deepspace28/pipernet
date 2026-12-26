@@ -11,7 +11,7 @@ from pipernet import Node, Dashboard
 
 def fake_video(size_mb: int) -> bytes:
     """Deterministic pseudo-payload standing in for a multi-GB video."""
-    block = bytes(range(256)) * 4096  # 1 MB block
+    block = bytes(range(256)) * 4096  
     return block * size_mb
 
 
