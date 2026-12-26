@@ -1,17 +1,4 @@
-"""The resiliency demo — the deck's V0.1 proof script.
-
-deploy N nodes -> upload a file -> distributed chunks -> stream to peer ->
-kill a batch of nodes simultaneously -> stream continues uninterrupted ->
-network auto-reconstructs missing chunks -> replicas rebalance.
-
-Optionally keep a dashboard running on node 0 (open http://127.0.0.1:8080).
-
-Usage:
-    py demo/resiliency_demo.py                 # replication mode (32 MB payload)
-    py demo/resiliency_demo.py --erasure       # Reed-Solomon 8+4 erasure coding
-    py demo/resiliency_demo.py --serve        # keep dashboard open afterwards
-"""
-
+import math
 import argparse
 import asyncio
 import sys
