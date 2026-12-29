@@ -1,15 +1,3 @@
-"""PiperNet crypto — pure stdlib, RFC-vector-verified.
-
-- X25519 key agreement  (RFC 7748, Montgomery ladder over GF(2^255-19))
-- ChaCha20 stream cipher (RFC 8439 sec 2.4)
-- Poly1305 authenticator (RFC 8439 sec 2.5)
-- HKDF-SHA256 key derivation (RFC 5869)
-
-No third-party dependencies — same zero-dep stance as the rest of PiperNet.
-The "curve5221" ticket name resolves to Curve25519; this module lands the
-handshake so wire encryption can be layered on `protocol.py` next.
-"""
-
 from __future__ import annotations
 
 import hashlib
